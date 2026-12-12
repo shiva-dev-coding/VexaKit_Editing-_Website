@@ -29,6 +29,63 @@ import ToolWorkspace from "./components/ToolWorkspace";
 
 type Theme = "dark" | "light";
 
+const TOOL_SEARCH_ALIASES: Record<string, string[]> = {
+  "pdf-to-jpg": ["pdf to image", "pdf to jpeg", "convert pdf to jpg", "pdf pages to photos", "pdf image converter"],
+  "pdf-to-png": ["pdf to image png", "convert pdf to png", "pdf pages to png"],
+  "jpg-to-pdf": ["jpg to pdf", "jpeg to pdf", "png to pdf", "webp to pdf", "image to pdf", "photo to pdf", "pictures to pdf", "convert images to pdf"],
+  "image-to-pdf": ["jpg to pdf", "jpeg to pdf", "png to pdf", "photo to pdf", "pictures to pdf"],
+  "compress-pdf": ["reduce pdf size", "pdf size reducer", "shrink pdf"],
+  "merge-pdf": ["combine pdf", "join pdf"],
+  "split-pdf": ["extract pdf pages", "separate pdf"],
+  "convert-image": ["jpg to jpeg", "jpeg to jpg", "jpg to png", "png to jpg", "jpeg to png", "png to jpeg", "jpg to webp", "webp to jpg", "jpeg converter", "webp converter", "image format converter"],
+  "compress-image": ["reduce image size", "photo compressor", "jpg compressor"],
+  "resize-image": ["change image dimensions", "photo resizer"],
+  "word-to-pdf": ["docx to pdf", "doc to pdf", "ms word to pdf"],
+  "pdf-to-word": ["pdf to docx", "pdf to doc", "convert pdf to word"],
+  "excel-to-pdf": ["xlsx to pdf", "excel sheet to pdf"],
+  "text-to-pdf": ["txt to pdf", "plain text to pdf"],
+};
+
+const SEARCH_STOP_WORDS = new Set(["to", "the", "a", "an", "for", "and", "of", "in", "tool", "convert", "converter"]);
+
+function normalizeSearch(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    let previous = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const saved = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+      previous = saved;
+    }
+  }
+  return row[b.length];
+}
+
+function searchMatches(tool: ToolDefinition, query: string): boolean {
+  const normalized = normalizeSearch(query);
+  if (!normalized) return true;
+  const aliases = TOOL_SEARCH_ALIASES[tool.id] ?? [];
+  const haystack = normalizeSearch([
+    tool.name, tool.description, tool.category, tool.id.replace(/-/g, " "), ...aliases,
+  ].join(" "));
+  if (haystack.includes(normalized)) return true;
+  const queryTokens = normalized.split(" ").filter((token) => !SEARCH_STOP_WORDS.has(token));
+  const haystackTokens = [...new Set(haystack.split(" "))];
+  if (!queryTokens.length) return false;
+  return queryTokens.every((token) => haystackTokens.some((candidate) => {
+    if (candidate === token || candidate.startsWith(token) || token.startsWith(candidate)) return true;
+    if (token.length < 3 || candidate.length < 3) return false;
+    const allowance = Math.max(token.length, candidate.length) >= 7 ? 2 : 1;
+    return editDistance(token, candidate) <= allowance;
+  }));
+}
+
+
 interface PwaInstallPrompt extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
@@ -458,13 +515,31 @@ function HomePage({ favorites, recent, onFavorite }: {
   onFavorite: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const [activeCategory, setActiveCategory] = useState<ToolCategory | "All">("All");
   const navigate = useNavigate();
   const visible = useMemo(() => tools.filter((tool) => {
-    const matchesCategory = activeCategory === "All" || tool.category === activeCategory;
-    const value = `${tool.name} ${tool.description} ${tool.category}`.toLowerCase();
-    return matchesCategory && value.includes(query.trim().toLowerCase());
+    const matchesCategory = Boolean(query.trim()) || activeCategory === "All" || tool.category === activeCategory;
+    return matchesCategory && searchMatches(tool, query);
   }), [activeCategory, query]);
+  const suggestions = useMemo(() => {
+    const normalizedQuery = normalizeSearch(query);
+    if (!normalizedQuery) return [];
+    const entries = tools.flatMap((tool) => [
+      { label: tool.name, id: tool.id, category: tool.category },
+      ...(TOOL_SEARCH_ALIASES[tool.id] ?? []).map((label) => ({ label: label.replace(/\b\w/g, (letter) => letter.toUpperCase()), id: tool.id, category: tool.category })),
+    ]);
+    const queryTokens = normalizedQuery.split(" ");
+    return entries
+      .filter((entry) => {
+        const label = normalizeSearch(entry.label);
+        const labelTokens = label.split(" ");
+        return label.startsWith(normalizedQuery) || queryTokens.every((token, index) => labelTokens[index]?.startsWith(token));
+      })
+      .filter((entry, index, all) => all.findIndex((candidate) => candidate.id === entry.id && normalizeSearch(candidate.label) === normalizeSearch(entry.label)) === index)
+      .slice(0, 8);
+  }, [query]);
+
   const recentTools = recent.map((id) => getTool(id)).filter((tool): tool is ToolDefinition => Boolean(tool)).slice(0, 4);
   const favoriteTools = favorites.map((id) => getTool(id)).filter((tool): tool is ToolDefinition => Boolean(tool)).slice(0, 4);
 
@@ -486,16 +561,28 @@ function HomePage({ favorites, recent, onFavorite }: {
       </div>
     </section>
 
-    <section className="search-bar" aria-label="Search tools">
+    <section className={`search-bar${searchFocused && suggestions.length ? " search-bar-open" : ""}`} aria-label="Search tools">
       <Search size={20} />
       <input
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Enter" && visible[0]) navigate(`/tools/${visible[0].id}`); }}
-        placeholder="Find a tool or task…"
+        onFocus={() => setSearchFocused(true)}
+        onBlur={() => window.setTimeout(() => setSearchFocused(false), 140)}
+        onChange={(event) => { setQuery(event.target.value); setActiveCategory("All"); }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setSearchFocused(false);
+          if (event.key === "Enter" && visible[0]) { setSearchFocused(false); navigate(`/tools/${visible[0].id}`); }
+        }}
+        placeholder="Search tools… e.g. PDF to JPG, JPG to PDF"
         aria-label="Search tools by name or task"
+        aria-autocomplete="list"
+        aria-expanded={Boolean(searchFocused && suggestions.length)}
       />
       <span className="search-key"><Command size={12} /> K</span>
+      {searchFocused && suggestions.length > 0 && <div className="search-suggestions" role="listbox" aria-label="Matching tools">
+        {suggestions.map((suggestion) => <button key={`${suggestion.id}-${suggestion.label}`} type="button" role="option" className="search-suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => { setQuery(suggestion.label); setSearchFocused(false); navigate(`/tools/${suggestion.id}`); }}>
+          <span className="suggestion-name">{suggestion.label}</span><span className="suggestion-category">{suggestion.category}</span>
+        </button>)}
+      </div>}
     </section>
 
     <section className="stat-grid" aria-label="Workspace facts">

@@ -2,7 +2,7 @@
 
 ## Inventory and verification status
 
-The current source registry contains 101 tools: 20 PDF, 15 image, 16 document, 20 developer, 20 calculator, 2 video, and 8 audio tools. All listed tools have a local processing path in the source code; this does not mean every codec, file variant, device, or edge case has been verified.
+The current source registry contains 101 tools: 20 PDF, 15 image, 16 document, 20 developer, 20 calculator, 2 video, and 8 audio tools. All listed tools have a local processing path in the source code; this does not mean every codec, file variant, device, or edge case has been verified. The JPG-to-PDF workflow now uses one selected A4/Letter page size and one selected portrait/landscape orientation for every image, fitting each image proportionally within the same page frame.
 
 TypeScript type-checking passed during this review. The automated test runner and fresh production build could not be run in this Linux review container because the supplied dependency archive does not contain Rollup's Linux native optional package. The project archive intentionally excludes `node_modules`; run `npm ci`, `npm test`, and `npm run build` on the deployment/build environment before publishing. Do not treat the old generated `dist/` folder from the supplied archive as current.
 
@@ -43,6 +43,10 @@ Inputs are validated and invalid or out-of-range results are rejected. BMI is an
 Video tools capture a thumbnail or export timestamped JPG frames into a ZIP. Audio tools trim or merge locally decoded audio into uncompressed 16-bit PCM WAV, convert supported audio to WAV, reduce audio to mono 8-bit PCM, adjust volume or playback speed, record microphone audio, or report decoded technical properties. The speed adjustment also changes pitch. Compression can reduce quality and may produce a larger file; output sizes are measured. Merging follows the displayed file order and is limited to 10 files and 100 MB combined input. Audio metadata does not include embedded artist, album, or artwork tags. Microphone recording requires browser permission and HTTPS, is limited to five minutes, and uses a browser-supported recording format.
 
 Video and audio decoding depends on codecs available in the browser and operating system. Video frame extraction is limited to 120 frames; audio operations are memory-limited and WAV output may be larger than its inputs. Video transcoding, GIF conversion, waveform editing, and OCR are not included.
+
+## Search and common conversion terms
+
+The existing 101-tool library already includes both **PDF to JPG** and **JPG to PDF** (the latter also accepts PNG and WebP images). Search recognizes common alternate phrases such as JPEG to PDF, PNG to PDF, JPG to JPEG, JPG to PNG, PDF to image, DOCX to PDF, and reduce PDF size. A live suggestion list appears as the user types (including short prefixes such as `j`), and selecting a suggestion opens its tool. Search is case-insensitive, tolerates small typing mistakes in result filtering, and searches across categories. Alternate phrases are search aliases for existing tools, not separate conversion engines.
 
 ## Project-wide limits and launch notes
 

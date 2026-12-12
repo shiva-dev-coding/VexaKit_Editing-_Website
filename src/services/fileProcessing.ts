@@ -8,6 +8,13 @@ export interface DownloadResult {
 
 export type ProgressCallback = (value: number, message: string) => void;
 
+/** Return a fixed PDF page frame for image-to-PDF conversions. */
+export function getImagePdfPageDimensions(pageSize = "a4", orientation = "portrait"): [number, number] {
+  const landscape = orientation === "landscape";
+  if (pageSize === "letter") return landscape ? [792, 612] : [612, 792];
+  return landscape ? [841.89, 595.28] : [595.28, 841.89];
+}
+
 function bytesBlob(bytes: Uint8Array, mime: string) {
   return new Blob([new Uint8Array(bytes).buffer as ArrayBuffer], { type: mime });
 }
@@ -387,13 +394,13 @@ export async function processPdfTool(
         context.drawImage(bitmap, 0, 0);
         const jpeg = await canvasBlob(canvas, "image/jpeg", 0.94);
         const embedded = await pdfDocument.embedJpg(await jpeg.arrayBuffer());
-        const pageSize = options.pageSize ?? "a4";
-        const landscape = embedded.width > embedded.height;
-        const pageDimensions: [number, number] = pageSize === "letter"
-          ? (landscape ? [792, 612] : [612, 792])
-          : pageSize === "image"
-            ? [embedded.width * 0.75, embedded.height * 0.75]
-            : (landscape ? [841.89, 595.28] : [595.28, 841.89]);
+        // Use one fixed page size and orientation for every image. Previously the
+        // page orientation was inferred independently from each image, which made
+        // a mixed portrait/landscape selection produce a PDF with changing page
+        // dimensions. Images are now contained inside the same page frame.
+        const pageSize = options.pageSize === "letter" ? "letter" : "a4";
+        const orientation = options.orientation === "landscape" ? "landscape" : "portrait";
+        const pageDimensions = getImagePdfPageDimensions(pageSize, orientation);
         const page = pdfDocument.addPage(pageDimensions);
         const margin = Math.max(0, Number(options.margin ?? "10")) * 72 / 25.4;
         const availableWidth = Math.max(1, page.getWidth() - margin * 2);

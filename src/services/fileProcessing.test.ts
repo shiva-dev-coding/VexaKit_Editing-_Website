@@ -1,10 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import JSZip from "jszip";
-import { createDocxFromPages, parsePageOrder, parsePageSelection, processAudioWav, processPdfTool } from "./fileProcessing";
+import { createDocxFromPages, getImagePdfPageDimensions, parsePageOrder, parsePageSelection, processAudioWav, processPdfTool } from "./fileProcessing";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("image-to-PDF page layout", () => {
+  it("uses identical A4 portrait dimensions for every selected image", () => {
+    expect(getImagePdfPageDimensions("a4", "portrait")).toEqual([595.28, 841.89]);
+  });
+
+  it("supports a consistent landscape frame when requested", () => {
+    expect(getImagePdfPageDimensions("a4", "landscape")).toEqual([841.89, 595.28]);
+    expect(getImagePdfPageDimensions("letter", "landscape")).toEqual([792, 612]);
+  });
 });
 
 describe("PDF page selection", () => {

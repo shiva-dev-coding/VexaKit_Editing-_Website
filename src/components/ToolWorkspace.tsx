@@ -804,9 +804,10 @@ function ToolSettings({ tool, files, values, update }: {
   if (tool.id === "pdf-to-word") return <InfoBlock title="Conversion limits" text="Extracts selectable text into basic DOCX paragraphs. Scanned PDFs are not OCR'd, and complex layout, tables, and fonts are not preserved. Limited to 100 pages." />;
   if (tool.id === "pdf-to-text") return <InfoBlock title="Text extraction" text="Selectable text is extracted page by page. Scanned image-only pages are not OCR'd." />;
   if (tool.id === "jpg-to-pdf" || tool.id === "image-to-pdf") return <>
-    <Field label="PDF page size"><select value={values.pageSize ?? "a4"} onChange={(event) => update("pageSize", event.target.value)}><option value="a4">A4</option><option value="letter">US Letter</option><option value="image">Fit page to image</option></select></Field>
+    <Field label="PDF page size"><select value={values.pageSize ?? "a4"} onChange={(event) => update("pageSize", event.target.value)}><option value="a4">A4</option><option value="letter">US Letter</option></select></Field>
+    <Field label="Page orientation"><select value={values.orientation ?? "portrait"} onChange={(event) => update("orientation", event.target.value)}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></Field>
     <Field label="Page margin (mm)"><select value={values.margin ?? "10"} onChange={(event) => update("margin", event.target.value)}><option value="0">No margin</option><option value="10">10 mm</option><option value="20">20 mm</option></select></Field>
-    <InfoBlock title="Page order" text={files.length > 1 ? "Use the arrows beside each image to change the page order." : "Add more images to create a multi-page document."} />
+    <InfoBlock title="Consistent page layout" text="Every image is fitted proportionally inside the same page size and orientation. No image is stretched or cropped. Use the arrows beside each image to change page order." />
   </>;
   if (tool.id === "merge-pdf") return <InfoBlock title="File order" text={files.length > 1 ? "Use the arrows beside each file to change the page order." : "Add more PDFs to combine them."} />;
   if (tool.id === "compress-image") return <>
